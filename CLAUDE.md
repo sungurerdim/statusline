@@ -15,10 +15,7 @@ Entry: src/main.rs (std-only, no framework)
 Modules: src/input=harness-json-normalize(2); src/git=subprocess-git-state(1); src/render=segment-build+layout(1); src/theme=color+glyph-detect(1); src/config=toml+env-precedence(1); src/model=normalized-types(1)
 Data Flow: harness-stdin-json→adaptive-parse→git-subprocess→segment-render→stdout
 External: serde(derive); serde_json(harness payload); toml(config); git(subprocess — sole state source)
-Toolchain: cargo fmt+clippy+test | CI: github-actions(ci+audit) | Container: none
-
-Ideal: coupling=40 cohesion=75 complexity=10 coverage=70
-
-Scores: sec=99 quality=100 arch=100 perf=97 resil=95 test=99 stack=100 dx=99 docs=100 overall=99 model=claude-opus-5
+Toolchain: cargo fmt+clippy+test+build (the gate in CONTRIBUTING.md) | CI: github-actions workflows present; Actions is disabled on the repository, so the local gate is the gate of record | Container: none
+Scope: SCOPE.md — a new unit gets a row first
 
 ## End Blueprint Profile
