@@ -80,11 +80,17 @@ const MAX_DURATION_DAYS: i64 = 99;
 
 /// Cut `s` to `max` characters, marking the cut. ASCII marker so it is safe in
 /// every glyph mode, including non-UTF-8 terminals.
+///
+/// Every outside string passes through here, so this is also where control
+/// characters (ESC, BEL, CR, LF, C1) become `?`: printed raw they would let a
+/// directory or model name drive the terminal (OSC 52 clipboard writes,
+/// screen clears) or add rows the layout never measured.
 fn elide(s: &str, max: usize) -> String {
+    let clean = |c: char| if c.is_control() { '?' } else { c };
     if s.chars().count() <= max {
-        return s.to_string();
+        return s.chars().map(clean).collect();
     }
-    let kept: String = s.chars().take(max.saturating_sub(3)).collect();
+    let kept: String = s.chars().take(max.saturating_sub(3)).map(clean).collect();
     format!("{kept}...")
 }
 
@@ -596,6 +602,32 @@ mod tests {
             out.chars().count()
         );
         assert!(out.contains("..."), "the cut must be visible: {out}");
+    }
+
+    /// Every string the bar prints arrives from outside: the harness JSON, a
+    /// directory name, a tag. A control character in one (a directory named
+    /// with an escape sequence, a newline in a model name) went to the
+    /// terminal verbatim: an OSC sequence can set the clipboard or title,
+    /// and a newline adds a row the layout never measured.
+    #[test]
+    fn control_characters_never_reach_the_terminal() {
+        let d = StatusData {
+            model_name: Some("Opus\x1b]52;c;cHduZWQ=\x07\nx".into()),
+            effort_level: Some("hi\x1b[2Jgh".into()),
+            git: Some(GitInfo {
+                repo_name: Some("re\x1bpo".into()),
+                branch: Some("main".into()),
+                tag: Some("v1\r".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let out = render(&d, &ascii_ctx(Layout::Single));
+        assert!(
+            !out.chars().any(|c| c.is_control()),
+            "control character in {out:?}"
+        );
+        assert!(out.contains("Opus"), "{out:?}");
     }
 
     #[test]
