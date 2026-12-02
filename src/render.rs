@@ -42,6 +42,8 @@ pub struct RenderCtx {
     pub layout: Layout,
     pub segments: SegmentFlags,
     pub burn: BurnMode,
+    /// Widest row allowed, in terminal cells; `None` = unbounded.
+    pub max_width: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -437,12 +439,16 @@ pub fn render(d: &StatusData, ctx: &RenderCtx) -> String {
             let mut all: Vec<String> = row1;
             all.extend(row2);
             let colored_sep = ctx.p(sep, Palette::GRAY, false);
-            all.join(&format!(" {colored_sep} "))
+            wrap(all, ctx.max_width, sep)
+                .iter()
+                .map(|r| r.join(&format!(" {colored_sep} ")))
+                .collect::<Vec<_>>()
+                .join("\n")
         }
         Layout::Multi => {
-            let rows: Vec<&Vec<String>> = [&row1, &row2]
+            let rows: Vec<Vec<String>> = [row1, row2]
                 .into_iter()
-                .filter(|r| !r.is_empty())
+                .flat_map(|r| wrap(r, ctx.max_width, sep))
                 .collect();
             let target = rows.iter().map(|r| min_width(r, sep)).max().unwrap_or(0);
             let lines: Vec<String> = rows.iter().map(|r| justify(r, target, sep, ctx)).collect();
@@ -450,6 +456,29 @@ pub fn render(d: &StatusData, ctx: &RenderCtx) -> String {
             format!("{}\n\u{200B}", lines.join("\n"))
         }
     }
+}
+
+/// Split one row into as many rows as it needs to stay within `max` cells.
+/// Segments keep their order and are never cut: a segment wider than `max` on
+/// its own still gets a row. No limit known → one row, as before.
+fn wrap(parts: Vec<String>, max: Option<usize>, sep: &str) -> Vec<Vec<String>> {
+    let Some(max) = max else {
+        return if parts.is_empty() {
+            vec![]
+        } else {
+            vec![parts]
+        };
+    };
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    for part in parts {
+        match rows.last_mut() {
+            Some(row) if min_width(row, sep) + visible_len(sep) + 2 + visible_len(&part) <= max => {
+                row.push(part);
+            }
+            _ => rows.push(vec![part]),
+        }
+    }
+    rows
 }
 
 #[cfg(test)]
@@ -464,6 +493,89 @@ mod tests {
             layout,
             segments: SegmentFlags::default(),
             burn: BurnMode::Api,
+            max_width: None,
+        }
+    }
+
+    fn full_data() -> StatusData {
+        StatusData {
+            model_name: Some("Opus 5.5".into()),
+            effort_level: Some("high".into()),
+            context_tokens: Some(214_000),
+            context_used_pct: Some(22.0),
+            cost_usd: Some(15.26),
+            duration_ms: Some(7_200_000),
+            api_duration_ms: Some(3_600_000),
+            five_hour: Some(RateWindow {
+                used_pct: 68.0,
+                resets_at: None,
+            }),
+            seven_day: Some(RateWindow {
+                used_pct: 41.0,
+                resets_at: None,
+            }),
+            git: Some(GitInfo {
+                repo_name: Some("statusline".into()),
+                branch: Some("main".into()),
+                ahead: 1,
+                wt_mod: 1,
+                untracked: 1,
+                diff_added: 12,
+                diff_removed: 3,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// Claude Code passes the terminal width in COLUMNS. A bar wider than
+    /// that is cut or wrapped by the terminal mid-segment; it must wrap
+    /// between segments itself instead, losing nothing.
+    #[test]
+    fn rows_wrap_between_segments_to_fit_the_width() {
+        for layout in [Layout::Single, Layout::Multi] {
+            let unbounded = render(&full_data(), &ascii_ctx(layout));
+            let ctx = RenderCtx {
+                max_width: Some(40),
+                ..ascii_ctx(layout)
+            };
+            let out = render(&full_data(), &ctx);
+            for line in out.lines() {
+                assert!(
+                    visible_len(line) <= 40,
+                    "{layout:?} line too wide: {line:?}"
+                );
+            }
+            for seg in [
+                "statusline:main",
+                "Opus 5.5 high",
+                "$15.26",
+                "5h 68%",
+                "7d 41%",
+            ] {
+                assert!(
+                    unbounded.contains(seg) && out.contains(seg),
+                    "{layout:?} lost {seg}"
+                );
+            }
+            assert!(
+                out.lines().count() > unbounded.lines().count(),
+                "{layout:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_wide_enough_terminal_changes_nothing() {
+        for layout in [Layout::Single, Layout::Multi] {
+            let ctx = RenderCtx {
+                max_width: Some(400),
+                ..ascii_ctx(layout)
+            };
+            assert_eq!(
+                render(&full_data(), &ctx),
+                render(&full_data(), &ascii_ctx(layout))
+            );
         }
     }
 

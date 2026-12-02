@@ -173,6 +173,13 @@ impl Config {
         }
     }
 
+    /// Widest row the bar may print, from `COLUMNS` (Claude Code sets it to
+    /// the terminal width on every run). Unset or not a positive number →
+    /// unbounded, the behaviour of a plain shell.
+    pub fn max_width(&self) -> Option<usize> {
+        width_from(env::var("COLUMNS").ok().as_deref())
+    }
+
     /// Resolve glyph mode: file `auto`/absent → env/locale detection.
     pub fn glyph_mode(&self) -> GlyphMode {
         match self.glyphs {
@@ -221,6 +228,15 @@ fn candidate_paths() -> Vec<PathBuf> {
         paths.push(home.join(".config").join("statusline").join("config.toml"));
     }
     paths
+}
+
+/// Claude Code's documentation asks for a bar at least four columns narrower
+/// than the terminal: the room it keeps for spacing on each side.
+const HARNESS_MARGIN: usize = 4;
+
+fn width_from(columns: Option<&str>) -> Option<usize> {
+    let cols: usize = columns?.trim().parse().ok().filter(|&c| c > 0)?;
+    Some(cols.saturating_sub(HARNESS_MARGIN).max(1))
 }
 
 fn home_dir() -> Option<PathBuf> {
@@ -292,6 +308,16 @@ mod tests {
         ] {
             let r: Result<Config, _> = toml::from_str(bad);
             assert!(r.is_err(), "expected {bad:?} to be rejected");
+        }
+    }
+
+    #[test]
+    fn width_comes_from_columns_minus_the_harness_margin() {
+        assert_eq!(width_from(Some("120")), Some(116));
+        assert_eq!(width_from(Some(" 80 ")), Some(76));
+        assert_eq!(width_from(Some("3")), Some(1));
+        for bad in [None, Some(""), Some("0"), Some("-5"), Some("wide")] {
+            assert_eq!(width_from(bad), None, "{bad:?}");
         }
     }
 

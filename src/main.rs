@@ -55,6 +55,7 @@ fn main() {
             week: cfg.segments.week,
         },
         burn: cfg.burn_mode(),
+        max_width: cfg.max_width(),
     };
 
     println!("{}", render::render(&data, &ctx));
