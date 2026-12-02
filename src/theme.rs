@@ -346,16 +346,19 @@ pub fn detect_glyph_mode() -> GlyphMode {
     GlyphMode::Unicode
 }
 
+/// The first set locale variable decides. None set means the "C" locale on
+/// Unix (not UTF-8); Windows does not use these variables, so there an unset
+/// locale says nothing and the Unicode default stands.
 fn locale_is_utf8() -> bool {
     for key in ["LC_ALL", "LC_CTYPE", "LANG"] {
         if let Ok(v) = env::var(key)
             && !v.is_empty()
         {
-            return v.to_ascii_lowercase().contains("utf-8")
-                || v.to_ascii_lowercase().contains("utf8");
+            let v = v.to_ascii_lowercase();
+            return v.contains("utf-8") || v.contains("utf8");
         }
     }
-    false
+    cfg!(windows)
 }
 
 #[cfg(test)]
@@ -533,6 +536,22 @@ mod tests {
     fn non_utf8_locale_forces_ascii_glyphs() {
         with_env(&[("LANG", "C")], || {
             assert_eq!(detect_glyph_mode(), GlyphMode::Ascii);
+        });
+    }
+
+    /// No locale variable at all means the POSIX "C" locale on Unix, but on
+    /// Windows locale variables are simply not how the console encoding is
+    /// set — Claude Code there starts the command with none of them, and the
+    /// bar fell back to ASCII on a terminal that renders Unicode.
+    #[test]
+    fn no_locale_vars_means_ascii_on_unix_only() {
+        with_env(&[], || {
+            let expected = if cfg!(windows) {
+                GlyphMode::Unicode
+            } else {
+                GlyphMode::Ascii
+            };
+            assert_eq!(detect_glyph_mode(), expected);
         });
     }
 
