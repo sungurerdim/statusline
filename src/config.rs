@@ -292,6 +292,16 @@ mod tests {
         assert!(c.segments.git); // untouched → default on
     }
 
+    /// The documented example must stay a valid config: with unknown keys and
+    /// values rejected, a stale example would make a copied file fall back to
+    /// defaults.
+    #[test]
+    fn the_example_config_parses() {
+        let c: Config = toml::from_str(include_str!("../statusline.example.toml")).unwrap();
+        assert_eq!(c.layout, Some(LayoutOpt::Multi));
+        assert!(c.segments.git && c.segments.week);
+    }
+
     #[test]
     fn unknown_key_is_rejected() {
         let r: Result<Config, _> = toml::from_str("bogus_key = 1");
