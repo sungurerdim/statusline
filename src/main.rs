@@ -12,13 +12,25 @@ mod theme;
 
 use config::Config;
 use render::{RenderCtx, SegmentFlags};
-use std::io::Read;
+use std::io::{IsTerminal, Read};
 use theme::Glyphs;
 
-fn main() {
+/// The harness payload, or nothing. A terminal on stdin means no harness is
+/// piping one (a shell prompt calling the binary): reading would block until
+/// the user typed EOF, so the bar renders git-only straight away instead.
+fn read_input(mut stdin: impl Read, is_terminal: bool) -> String {
     let mut raw = String::new();
-    // Non-fatal: if stdin can't be read we proceed with empty input.
-    let _ = std::io::stdin().read_to_string(&mut raw);
+    if !is_terminal {
+        // Non-fatal: if stdin can't be read we proceed with empty input.
+        let _ = stdin.read_to_string(&mut raw);
+    }
+    raw
+}
+
+fn main() {
+    let stdin = std::io::stdin();
+    let is_terminal = stdin.is_terminal();
+    let raw = read_input(stdin, is_terminal);
 
     let cfg = Config::load();
     let mut data = input::from_stdin(&raw);
@@ -59,4 +71,27 @@ fn main() {
     };
 
     println!("{}", render::render(&data, &ctx));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Stands in for an interactive terminal: any read blocks forever there.
+    struct NeverRead;
+    impl Read for NeverRead {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            panic!("stdin was read although it is a terminal");
+        }
+    }
+
+    #[test]
+    fn a_terminal_on_stdin_is_not_read() {
+        assert_eq!(read_input(NeverRead, true), "");
+    }
+
+    #[test]
+    fn a_pipe_on_stdin_is_read_whole() {
+        assert_eq!(read_input(&b"{\"a\":1}"[..], false), "{\"a\":1}");
+    }
 }
