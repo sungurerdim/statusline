@@ -46,12 +46,16 @@ fn short_model(name: &str) -> String {
     name.strip_prefix("Claude ").unwrap_or(name).to_string()
 }
 
+/// Last component of a path the harness sent. Both separators count: the
+/// path comes from the harness's OS, not ours, and on Windows it is
+/// backslash-separated.
 fn basename(path: &str) -> Option<String> {
-    let trimmed = path.trim_end_matches('/');
+    let is_sep = |c: char| c == '/' || c == '\\';
+    let trimmed = path.trim_end_matches(is_sep);
     if trimmed.is_empty() {
         return None;
     }
-    trimmed.rsplit('/').next().map(str::to_string)
+    trimmed.rsplit(is_sep).next().map(str::to_string)
 }
 
 /// Sum the input-side tokens of a `current_usage`-style object (Claude Code's
@@ -232,6 +236,19 @@ mod tests {
         assert_eq!(d.context_used_pct, Some(25.0));
         assert_eq!(d.cost_usd, Some(1.5));
         assert!(d.five_hour.is_none()); // not provided → omitted, not wrong
+    }
+
+    /// Claude Code on Windows sends backslash paths, and omits `workspace.repo`
+    /// when the repo has no `origin`. The project name must still be the last
+    /// path component, not the whole path.
+    #[test]
+    fn project_name_from_a_windows_cwd() {
+        let d = parse(r#"{"workspace":{"current_dir":"C:\\Users\\u\\proj\\"}}"#);
+        assert_eq!(d.project_name.as_deref(), Some("proj"));
+        let d = parse(r#"{"cwd":"D:/work/api"}"#);
+        assert_eq!(d.project_name.as_deref(), Some("api"));
+        assert_eq!(basename("C:\\"), Some("C:".to_string()));
+        assert_eq!(basename("/"), None);
     }
 
     #[test]
