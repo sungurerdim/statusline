@@ -224,7 +224,18 @@ fn candidate_paths() -> Vec<PathBuf> {
 }
 
 fn home_dir() -> Option<PathBuf> {
-    env::var("HOME").ok().map(PathBuf::from)
+    home_from(env::var("HOME").ok(), env::var("USERPROFILE").ok())
+}
+
+/// `HOME`, else `USERPROFILE`. Claude Code on Windows runs the status line
+/// through PowerShell when Git Bash is absent, and there only `USERPROFILE`
+/// is set; without the fallback no home-based config file is ever found.
+fn home_from(home: Option<String>, profile: Option<String>) -> Option<PathBuf> {
+    [home, profile]
+        .into_iter()
+        .flatten()
+        .find(|v| !v.is_empty())
+        .map(PathBuf::from)
 }
 
 #[cfg(test)]
@@ -282,6 +293,15 @@ mod tests {
             let r: Result<Config, _> = toml::from_str(bad);
             assert!(r.is_err(), "expected {bad:?} to be rejected");
         }
+    }
+
+    #[test]
+    fn home_falls_back_to_userprofile() {
+        let p = |s: &str| Some(PathBuf::from(s));
+        assert_eq!(home_from(Some("/h".into()), Some("C:/u".into())), p("/h"));
+        assert_eq!(home_from(None, Some("C:/u".into())), p("C:/u"));
+        assert_eq!(home_from(Some(String::new()), Some("C:/u".into())), p("C:/u"));
+        assert_eq!(home_from(None, None), None);
     }
 
     #[test]
