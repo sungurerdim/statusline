@@ -13,7 +13,41 @@ mod theme;
 use config::Config;
 use render::RenderCtx;
 use std::io::{IsTerminal, Read};
+use std::process::ExitCode;
 use theme::Glyphs;
+
+const USAGE: &str = "\
+usage: statusline [-h | --help] [-V | --version]
+
+Reads the status JSON an AI coding harness (Claude Code, Cursor CLI) pipes
+on stdin and prints a colour-coded status block with live git state. With
+no harness input it prints the git state alone.
+
+Config (first found): ./.statusline.toml, ~/.claude/statusline.toml,
+~/.config/statusline/config.toml
+Environment: NO_COLOR, FORCE_COLOR, STATUSLINE_LAYOUT, STATUSLINE_GLYPHS,
+COLUMNS (row width; Claude Code sets it)
+
+Example: echo '{\"model\":{\"display_name\":\"Opus\"}}' | statusline
+Exit status: 0, or 2 for an unknown argument.";
+
+/// What the command line asks for. The harness passes no arguments.
+#[derive(Debug, PartialEq, Eq)]
+enum Action {
+    Render,
+    Help,
+    Version,
+    Unknown(String),
+}
+
+fn action(mut args: impl Iterator<Item = String>) -> Action {
+    match args.next().as_deref() {
+        None => Action::Render,
+        Some("-h" | "--help") => Action::Help,
+        Some("-V" | "--version") => Action::Version,
+        Some(other) => Action::Unknown(other.to_string()),
+    }
+}
 
 /// The harness payload, or nothing. A terminal on stdin means no harness is
 /// piping one (a shell prompt calling the binary): reading would block until
@@ -27,7 +61,23 @@ fn read_input(mut stdin: impl Read, is_terminal: bool) -> String {
     raw
 }
 
-fn main() {
+fn main() -> ExitCode {
+    match action(std::env::args().skip(1)) {
+        Action::Render => {}
+        Action::Help => {
+            println!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
+        Action::Version => {
+            println!("statusline {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
+        Action::Unknown(arg) => {
+            eprintln!("statusline: unknown argument {arg:?}\n\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    }
+
     let stdin = std::io::stdin();
     let is_terminal = stdin.is_terminal();
     let raw = read_input(stdin, is_terminal);
@@ -62,6 +112,7 @@ fn main() {
     };
 
     println!("{}", render::render(&data, &ctx));
+    ExitCode::SUCCESS
 }
 
 #[cfg(test)]
@@ -74,6 +125,17 @@ mod tests {
         fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
             panic!("stdin was read although it is a terminal");
         }
+    }
+
+    #[test]
+    fn arguments_select_the_action() {
+        let act = |a: &[&str]| action(a.iter().map(|s| s.to_string()));
+        assert_eq!(act(&[]), Action::Render);
+        assert_eq!(act(&["--help"]), Action::Help);
+        assert_eq!(act(&["-h"]), Action::Help);
+        assert_eq!(act(&["--version"]), Action::Version);
+        assert_eq!(act(&["-V"]), Action::Version);
+        assert_eq!(act(&["--bogus"]), Action::Unknown("--bogus".into()));
     }
 
     #[test]

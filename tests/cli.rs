@@ -205,3 +205,34 @@ fn wraps_to_the_width_in_columns() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// v0.2.1 ignored its arguments: `statusline --version` printed a git line,
+/// so there was no way to tell which build is installed.
+#[test]
+fn version_help_and_unknown_arguments() {
+    let out = isolate(&mut Command::new(bin()))
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        text.trim(),
+        format!("statusline {}", env!("CARGO_PKG_VERSION"))
+    );
+
+    let out = isolate(&mut Command::new(bin()))
+        .arg("--help")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8(out.stdout).unwrap().starts_with("usage:"));
+
+    let out = isolate(&mut Command::new(bin()))
+        .arg("--bogus")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty(), "usage errors go to stderr");
+    assert!(String::from_utf8(out.stderr).unwrap().contains("--bogus"));
+}
