@@ -12,7 +12,7 @@ cd statusline
 cargo build --release
 ```
 
-Requires a recent stable Rust toolchain (edition 2024, `rustc` 1.85+).
+Requires a recent stable Rust toolchain (edition 2024, `rustc` 1.88+, the first release with `let` chains).
 
 ## Before opening a PR
 

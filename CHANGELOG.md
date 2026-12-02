@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The declared minimum Rust version was wrong: the code uses `let` chains,
+  which stabilised in 1.88, so it never built on the declared 1.85.
+  `rust-version` is now `1.88` (measured: 1.85 and 1.87 fail with E0658,
+  1.88 builds).
+
 ## [0.2.1] - 2026-08-04
 
 ### Fixed

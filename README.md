@@ -134,7 +134,7 @@ made-up values.
 | Linux (x86_64) | Supported — CI runs the full suite |
 | Windows | Supported — CI runs the full suite |
 
-Requires `git` on `PATH` and Rust **1.85+** to build (edition 2024; enforced by
+Requires `git` on `PATH` and Rust **1.88+** to build (edition 2024; enforced by
 the `rust-version` field and an MSRV job in CI).
 
 The only platform-specific code is how a stalled `git` subprocess is terminated
