@@ -110,7 +110,7 @@ Point your harness at it. For **Claude Code**, in `~/.claude/settings.json`:
 "statusLine": {
   "type": "command",
   "command": "~/.claude/statusline",
-  "padding": 1,
+  "padding": 0,
   "refreshInterval": 3
 }
 ```
@@ -123,8 +123,8 @@ On **Windows** the same `command` works: Claude Code runs it through Git Bash
 `~/.claude/statusline` to `statusline.exe`. Keep forward slashes in the path.
 
 Rows are fitted to `COLUMNS` minus the 4 columns Claude Code keeps for its own
-spacing. With a non-zero `padding`, Claude Code needs another 2 × `padding`
-columns that the binary cannot see, so keep `padding` at 0 or 1.
+spacing. A non-zero `padding` takes another 2 × `padding` columns that the
+binary cannot see, so keep `padding` at 0 or rows may wrap in the terminal.
 
 **Cursor CLI** uses the same Claude-Code-compatible stdin JSON, so the same
 command works. In a plain shell / tmux with no harness JSON (stdin a terminal
@@ -171,9 +171,9 @@ made-up values.
 
 | Platform | Status |
 |---|---|
-| macOS (arm64, x86_64) | Supported — release binaries built; the CI workflow runs the full suite |
-| Linux (x86_64) | Supported — release binaries built; the CI workflow runs the full suite |
-| Windows (x86_64) | Supported — release binaries built; the CI workflow runs the full suite; this release was also gated locally on Windows 11 |
+| macOS (arm64, x86_64) | Supported — release archives up to v0.2.1; the CI workflow is defined for it but does not run while GitHub Actions is off |
+| Linux (x86_64) | Supported — release archives up to v0.2.1; the CI workflow is defined for it but does not run while GitHub Actions is off |
+| Windows (x86_64) | Supported — release archives up to v0.2.1; 0.3.0-dev passes the full gate locally on Windows 11 |
 
 Requires `git` on `PATH` and Rust **1.88+** to build (edition 2024; declared in
 the `rust-version` field and checked by the MSRV job in the CI workflow).
