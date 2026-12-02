@@ -50,4 +50,5 @@ cargo build --release
 
 - Keep PRs focused on one change.
 - Describe the behavior change, not the implementation, in the PR description.
-- CI (once set up) must pass before merge.
+- The local gate above must pass before merge; the CI workflow runs the same
+  steps on macOS, Linux and Windows when GitHub Actions is enabled.

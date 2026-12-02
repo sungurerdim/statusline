@@ -9,8 +9,9 @@
 # line to keep the default, or change it. Unknown keys AND unknown values are
 # both rejected (typo guard) — `color = "trucolor"` is reported, not ignored.
 # A broken config never breaks the bar: it warns on stderr and falls back to
-# defaults. Environment variables (NO_COLOR, FORCE_COLOR, STATUSLINE_LAYOUT,
-# STATUSLINE_GLYPHS) still apply and override the matching value here.
+# defaults. STATUSLINE_LAYOUT and STATUSLINE_GLYPHS override the matching value
+# here; NO_COLOR and FORCE_COLOR apply only while color = "auto" (an explicit
+# color here wins, as no-color.org asks). COLUMNS sets the row width.
 
 # ── Layout ───────────────────────────────────────────────────────────────────
 # "multi"  = aligned two-row block (default)
@@ -19,8 +20,9 @@ layout = "multi"
 
 # ── Glyphs / icons ───────────────────────────────────────────────────────────
 # The tool auto-manages icons based on your terminal + locale:
-# "auto"    = universal Unicode symbols (▲ ◉ ◔ 🔥 · ✓ ↻) — render in almost any
-#             modern font; downgrades to ASCII on non-UTF-8 / dumb terminals.
+# "auto"    = universal Unicode symbols (△ ◉ ◔ 🔥 · ✓ ↻) — render in almost any
+#             modern font; downgrades to ASCII on a non-UTF-8 locale (Unix) or
+#             TERM=dumb.
 # "unicode" = force the universal Unicode set.
 # "nerd"    = Nerd-Font icons (needs a patched font, e.g. MesloLGS NF).
 # "ascii"   = pure ASCII (^ v ok ~ | +/-) — safe anywhere.
@@ -33,8 +35,8 @@ color = "auto"
 
 # ── Burn rate ($/hr) ─────────────────────────────────────────────────────────
 # How the money-per-hour figure is computed:
-# "api"  = per hour of ACTIVE API/compute time — excludes idle & thinking gaps,
-#          the most realistic rate (default). Falls back to wall time if the
+# "api"  = per hour of ACTIVE API time — excludes idle time (reading, typing,
+#          local tools), the most realistic rate (default). Falls back to wall time if the
 #          harness doesn't report API time.
 # "wall" = per hour of wall-clock session time (diluted by idle).
 # "off"  = hide the burn rate (still shows total cost).
@@ -44,7 +46,8 @@ burn = "api"
 [git]
 # Untracked-file scanning — the main cost on huge repos:
 # "normal" = count untracked files (default)
-# "no"     = skip the untracked scan (fastest; hides untracked count)
+# "no"     = skip the untracked scan (fastest; hides the untracked count, and
+#            the synced ✓ never shows, since a clean tree can't be confirmed)
 # "all"    = list every untracked file (slowest)
 untracked = "normal"
 
@@ -54,7 +57,7 @@ tags = false
 
 # ── Segments (turn any on/off) ───────────────────────────────────────────────
 [segments]
-git     = true   # repo:branch, ahead/behind, conflicts, stash, synced ✓
+git     = true   # repo:branch, ahead/behind, conflicts, stash, synced ✓ / upstream gone ✗
 model   = true   # active model name (+ reasoning effort when not "medium")
 context = true   # context window: tokens + % used (color-coded 70/90)
 lines   = true   # uncommitted line diff (+added −removed vs HEAD; clears on commit)

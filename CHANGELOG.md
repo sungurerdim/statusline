@@ -7,12 +7,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Planned as 0.3.0; the crate version is `0.3.0-dev` until it is tagged.
+
+### Added
+
+- Rows wrap between segments to fit the width Claude Code passes in
+  `COLUMNS` (minus the 4 columns it keeps for spacing). With every segment on,
+  v0.2.1 printed one 124-character line into a 70-column terminal, which the
+  terminal cut mid-segment; now two rows of 65 and 59 cells, nothing dropped.
+  Without `COLUMNS` the output is unchanged.
+- `--help` and `--version`. v0.2.1 ignored its arguments, so there was no way
+  to tell which build is installed. An unknown argument exits 2.
+- An upstream branch that was deleted on the remote shows as `✗` (`gone` in
+  ASCII), and a detached HEAD shows its short commit instead of "detached".
+- Release archives come with a `SHA256SUMS` file.
+
 ### Fixed
 
+- The synced `✓` no longer claims a state nobody measured: it appeared when
+  the upstream branch had been deleted (git then reports no ahead/behind) and
+  when `[git] untracked = "no"` meant untracked files were never scanned.
+- Renames, type changes (file to symlink) and intent-to-add files count as
+  changes; each was dropped, so such a tree could read as clean.
+- Windows: the project name is the last path component of a backslash path
+  (it was the whole `C:\...` path when the repo has no `origin`); the home
+  config files are found through `USERPROFILE` when `HOME` is unset (Claude
+  Code runs the command through PowerShell when Git Bash is absent); and
+  Unicode glyphs are kept when no locale variable is set, instead of falling
+  back to ASCII.
+- Column widths follow Unicode East Asian Width. `✓`, `⚑` and `⚠` were counted
+  as two cells, shifting justified rows by one; CJK text in a branch name was
+  counted as one. The Unicode tag glyph is now `@`: `🏷` is drawn one or two
+  cells wide depending on the terminal.
+- Control characters in outside text (model name, effort, repo or directory
+  name, tag) are shown as `?`. Printed raw, an escape sequence in a directory
+  name could write the clipboard (OSC 52) or clear the screen.
+- With a terminal on stdin (a shell prompt, a manual run) the binary no longer
+  waits for EOF; it renders the git line at once.
+- `STATUSLINE_GLYPHS` overrides the config file, as documented (an explicit
+  `glyphs` in the file used to win). Both `STATUSLINE_*` variables match
+  case-insensitively, and an invalid value is reported on stderr and ignored
+  instead of silently forcing the default.
+- Context shows nothing, not `0 0%`, before Claude Code's first API reply.
+- `999 600` tokens render as `1.0M`, not `1000K`; a `resets_at` far in the
+  past no longer overflows into a `99d+` countdown.
 - The declared minimum Rust version was wrong: the code uses `let` chains,
   which stabilised in 1.88, so it never built on the declared 1.85.
   `rust-version` is now `1.88` (measured: 1.85 and 1.87 fail with E0658,
   1.88 builds).
+
+### Changed
+
+- Dependencies: serde_json 1.0.154, toml 1.2.3 and their transitive crates.
+- The release workflow runs read-only except for the publishing job.
+- Tests run the binary and the git fixtures with an empty home directory, so a
+  developer's own config or global git settings cannot change the result.
 
 ## [0.2.1] - 2026-08-04
 

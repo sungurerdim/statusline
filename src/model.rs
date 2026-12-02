@@ -90,8 +90,8 @@ pub struct StatusData {
     // cost / effort
     pub cost_usd: Option<f64>,
     pub duration_ms: Option<u64>,
-    /// Active API/compute time — excludes idle/thinking gaps, so it yields a
-    /// far more realistic burn rate than wall-clock duration.
+    /// Time spent waiting for API responses — excludes idle time and local
+    /// tool runs, so it yields a far more realistic burn rate than wall clock.
     pub api_duration_ms: Option<u64>,
 
     // rate-limit windows

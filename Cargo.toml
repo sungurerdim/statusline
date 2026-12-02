@@ -1,6 +1,6 @@
 [package]
 name = "statusline"
-version = "0.2.1"
+version = "0.3.0-dev"
 edition = "2024"
 rust-version = "1.88"
 description = "Fast, harness-independent terminal statusline (Claude Code / Cursor CLI / generic shell)"
