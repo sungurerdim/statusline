@@ -30,73 +30,13 @@
 
 **Source:** [code.claude.com/docs/en/statusline](https://code.claude.com/docs/en/statusline) (official Anthropic docs), cross-checked against community field-reference guides (AKCodez gist, claudefa.st, photostructure.com) — all agree on the core fields; the docs page is the authoritative source for the full/current schema.
 
-### Verbatim schema (as published)
+### Schema
 
-```json
-{
-  "cwd": "/current/working/directory",
-  "session_id": "abc123...",
-  "session_name": "my-session",
-  "prompt_id": "550e8400-e29b-41d4-a716-446655440000",
-  "transcript_path": "/path/to/transcript.jsonl",
-  "model": {
-    "id": "claude-opus-4-8",
-    "display_name": "Opus"
-  },
-  "workspace": {
-    "current_dir": "/current/working/directory",
-    "project_dir": "/original/project/directory",
-    "added_dirs": [],
-    "git_worktree": "feature-xyz",
-    "repo": {
-      "host": "github.com",
-      "owner": "anthropics",
-      "name": "claude-code"
-    }
-  },
-  "version": "2.1.90",
-  "output_style": {
-    "name": "default"
-  },
-  "cost": {
-    "total_cost_usd": 0.01234,
-    "total_duration_ms": 45000,
-    "total_api_duration_ms": 2300,
-    "total_lines_added": 156,
-    "total_lines_removed": 23
-  },
-  "context_window": {
-    "total_input_tokens": 15500,
-    "total_output_tokens": 1200,
-    "context_window_size": 200000,
-    "used_percentage": 8,
-    "remaining_percentage": 92,
-    "current_usage": {
-      "input_tokens": 8500,
-      "output_tokens": 1200,
-      "cache_creation_input_tokens": 5000,
-      "cache_read_input_tokens": 2000
-    }
-  },
-  "exceeds_200k_tokens": false,
-  "effort": { "level": "high" },
-  "thinking": { "enabled": true },
-  "rate_limits": {
-    "five_hour": { "used_percentage": 23.5, "resets_at": 1738425600 },
-    "seven_day": { "used_percentage": 41.2, "resets_at": 1738857600 }
-  },
-  "vim": { "mode": "NORMAL" },
-  "agent": { "name": "security-reviewer" },
-  "pr": { "number": "... (truncated in source fetch)" },
-  "worktree": {
-    "name": "my-feature",
-    "path": "/path/to/.claude/worktrees/my-feature",
-    "branch": "worktree-my-feature"
-  }
-}
-```
-
-Note: the extracted page content truncated mid-object around the `pr`/`review_state` fields (`"...github.com/anthropics/claude-code/pull/1234", "review_state": "pending"`), and the field name is ambiguously `pr` vs. `pull_request` in the raw fetch — **flagged as unconfirmed**; verify directly against `code.claude.com/docs/en/statusline` before relying on the exact PR-related key name in a new implementation.
+The official page is the one source of the stdin schema. This survey's verbatim
+copy from 2026-07 was removed on 2026-12-02: it had gone stale (the page has
+since added `prompt_cache`, `rate_limits.spend_limit`, `pr.review_state` and
+`worktree.original_*`, among others) and a second copy invites code written
+against the old one.
 
 ### Field notes (verbatim/paraphrased from docs)
 
