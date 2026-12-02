@@ -102,10 +102,11 @@ fn fmt_pct(pct: f64) -> String {
 
 /// Format a token count compactly: 170000 -> "170K", 1500000 -> "1.5M".
 fn fmt_k(n: u64) -> String {
-    if n >= 1_000_000 {
+    let k = (n as f64 / 1000.0).round() as u64;
+    if k >= 1_000 {
         format!("{:.1}M", n as f64 / 1_000_000.0)
     } else if n >= 1_000 {
-        format!("{}K", (n as f64 / 1000.0).round() as u64)
+        format!("{k}K")
     } else {
         n.to_string()
     }
@@ -124,9 +125,14 @@ fn with_glyph(glyph: &str, text: &str) -> String {
 /// Seconds remaining until `resets_at` (unix epoch), or `None` if it is now/past
 /// or the clock is unavailable.
 fn remaining_secs(resets_at: i64) -> Option<i64> {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs() as i64;
-    let rem = resets_at - now;
-    (rem > 0).then_some(rem)
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+    remaining_at(resets_at, i64::try_from(now).ok()?)
+}
+
+/// `resets_at - now` when positive. Checked: the harness sets `resets_at`,
+/// and a value near `i64::MIN` must not wrap into a huge future countdown.
+fn remaining_at(resets_at: i64, now: i64) -> Option<i64> {
+    resets_at.checked_sub(now).filter(|&rem| rem > 0)
 }
 
 /// Compact duration: `2d3h`, `4h12m`, `9m` (never zero-padded, coarsest 2 units).
@@ -533,6 +539,22 @@ mod tests {
         };
         let out = render(&d, &ascii_ctx(Layout::Single));
         assert!(out.chars().count() < 120, "{out}");
+    }
+
+    /// 999 600 tokens rounded to "1000K" instead of moving up a unit.
+    #[test]
+    fn fmt_k_carries_into_the_next_unit() {
+        assert_eq!(fmt_k(999_499), "999K");
+        assert_eq!(fmt_k(999_600), "1.0M");
+    }
+
+    /// `resets_at = i64::MIN` overflowed the subtraction: a panic in debug,
+    /// and in release a wrapped huge countdown for a time long past.
+    #[test]
+    fn a_reset_in_the_distant_past_has_no_countdown() {
+        assert_eq!(remaining_at(i64::MIN, 1_800_000_000), None);
+        assert_eq!(remaining_at(100, 40), Some(60));
+        assert_eq!(remaining_at(40, 40), None);
     }
 
     #[test]
