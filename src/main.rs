@@ -11,7 +11,7 @@ mod render;
 mod theme;
 
 use config::Config;
-use render::{RenderCtx, SegmentFlags};
+use render::RenderCtx;
 use std::io::{IsTerminal, Read};
 use theme::Glyphs;
 
@@ -56,16 +56,7 @@ fn main() {
         color: cfg.color_mode(),
         glyphs: Glyphs::for_mode(cfg.glyph_mode()),
         layout: cfg.layout(),
-        segments: SegmentFlags {
-            git: cfg.segments.git,
-            model: cfg.segments.model,
-            context: cfg.segments.context,
-            lines: cfg.segments.lines,
-            changes: cfg.segments.changes,
-            cost: cfg.segments.cost,
-            block: cfg.segments.block,
-            week: cfg.segments.week,
-        },
+        segments: cfg.segments,
         burn: cfg.burn_mode(),
         max_width: cfg.max_width(),
     };

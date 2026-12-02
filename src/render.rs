@@ -7,8 +7,9 @@ use crate::model::{BurnMode, RateWindow, StatusData};
 use crate::theme::{Color, ColorMode, Glyphs, Palette, paint, visible_len};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Which segments to render (mirrors `[segments]` config; all on by default).
-#[derive(Debug, Clone, Copy)]
+/// Which segments to render: the `[segments]` config table, all on by default.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct SegmentFlags {
     pub git: bool,
     pub model: bool,

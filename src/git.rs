@@ -120,7 +120,10 @@ pub struct GitOptions {
     pub lines: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How much of the untracked set `git status` scans: the `[git] untracked`
+/// config value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum UntrackedMode {
     No,
     Normal,

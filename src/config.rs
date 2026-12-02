@@ -16,7 +16,7 @@
 
 use crate::git::{GitOptions, UntrackedMode};
 use crate::model::BurnMode;
-use crate::render::Layout;
+use crate::render::{Layout, SegmentFlags};
 use crate::theme::{ColorMode, GlyphMode};
 use serde::Deserialize;
 use std::env;
@@ -62,15 +62,6 @@ pub enum BurnOpt {
     Off,
 }
 
-/// How much of the untracked set `git status` should scan.
-#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum UntrackedOpt {
-    No,
-    Normal,
-    All,
-}
-
 #[derive(Debug, Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
@@ -79,50 +70,23 @@ pub struct Config {
     pub color: Option<ColorOpt>,
     pub burn: Option<BurnOpt>,
     pub git: GitConfig,
-    pub segments: Segments,
+    /// Per-segment on/off, all on by default; the `[segments]` table maps
+    /// straight onto the renderer's flags, so the list lives in one place.
+    pub segments: SegmentFlags,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct GitConfig {
-    pub untracked: UntrackedOpt,
+    pub untracked: UntrackedMode,
     pub tags: bool,
 }
 
 impl Default for GitConfig {
     fn default() -> Self {
         Self {
-            untracked: UntrackedOpt::Normal,
+            untracked: UntrackedMode::Normal,
             tags: false,
-        }
-    }
-}
-
-/// Per-segment on/off. All default to on.
-#[derive(Debug, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Segments {
-    pub git: bool,
-    pub model: bool,
-    pub context: bool,
-    pub lines: bool,
-    pub changes: bool,
-    pub cost: bool,
-    pub block: bool,
-    pub week: bool,
-}
-
-impl Default for Segments {
-    fn default() -> Self {
-        Self {
-            git: true,
-            model: true,
-            context: true,
-            lines: true,
-            changes: true,
-            cost: true,
-            block: true,
-            week: true,
         }
     }
 }
@@ -147,13 +111,8 @@ impl Config {
     }
 
     pub fn git_options(&self) -> GitOptions {
-        let untracked = match self.git.untracked {
-            UntrackedOpt::No => UntrackedMode::No,
-            UntrackedOpt::All => UntrackedMode::All,
-            UntrackedOpt::Normal => UntrackedMode::Normal,
-        };
         GitOptions {
-            untracked,
+            untracked: self.git.untracked,
             tags: self.git.tags,
             lines: self.segments.lines,
         }
@@ -307,7 +266,7 @@ mod tests {
     fn defaults_are_all_on() {
         let c = Config::default();
         assert!(c.segments.git && c.segments.cost && c.segments.block);
-        assert_eq!(c.git.untracked, UntrackedOpt::Normal);
+        assert_eq!(c.git.untracked, UntrackedMode::Normal);
         assert!(!c.git.tags);
     }
 
