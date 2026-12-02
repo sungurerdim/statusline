@@ -517,12 +517,21 @@ u UU N... 1 2 3 100644 100644 100644 100644 ggg hhh iii conflict.rs
             std::env::temp_dir().join(format!("statusline-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
+        // The developer's global git config (signing, hooks) must not reach
+        // the fixture, and a failed step must stop here, not three asserts on.
+        let home = std::env::temp_dir().join("statusline-test-empty-home");
+        std::fs::create_dir_all(&home).unwrap();
         let git = |args: &[&str]| {
-            Command::new("git")
+            let out = Command::new("git")
                 .args(args)
                 .current_dir(&dir)
+                .env("HOME", &home)
+                .env("USERPROFILE", &home)
+                .env("XDG_CONFIG_HOME", &home)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
                 .output()
-                .unwrap()
+                .unwrap();
+            assert!(out.status.success(), "git {args:?}: {out:?}");
         };
         git(&["init", "-q"]);
         git(&["config", "user.email", "test@example.com"]);

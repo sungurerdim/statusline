@@ -18,8 +18,25 @@ fn bin() -> &'static str {
     env!("CARGO_BIN_EXE_statusline")
 }
 
+/// Home and config variables point at an empty directory, so the measured
+/// renders use the defaults rather than the developer's own config file,
+/// and the fixture commits ignore their global git config.
+fn isolate(cmd: &mut Command) -> &mut Command {
+    let home = std::env::temp_dir().join("statusline-bench-empty-home");
+    std::fs::create_dir_all(&home).unwrap();
+    for key in [
+        "HOME",
+        "USERPROFILE",
+        "XDG_CONFIG_HOME",
+        "CLAUDE_CONFIG_DIR",
+    ] {
+        cmd.env(key, &home);
+    }
+    cmd.env_remove("COLUMNS").env("GIT_CONFIG_NOSYSTEM", "1")
+}
+
 fn git(dir: &Path, args: &[&str]) {
-    let out = Command::new("git")
+    let out = isolate(&mut Command::new("git"))
         .args(args)
         .current_dir(dir)
         .output()
@@ -63,7 +80,7 @@ fn payload(dir: &Path) -> String {
 }
 
 fn render_once(dir: &Path, payload: &str) {
-    let mut child = Command::new(bin())
+    let mut child = isolate(&mut Command::new(bin()))
         .current_dir(dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())

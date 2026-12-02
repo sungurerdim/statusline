@@ -12,13 +12,49 @@ fn bin() -> &'static str {
     env!("CARGO_BIN_EXE_statusline")
 }
 
+/// An empty directory standing in for the home and config directories, so
+/// neither the binary nor the fixture's `git` reads the developer's own
+/// files: a `~/.config/statusline/config.toml` with `cost = false` used to
+/// fail these tests, and a global `commit.gpgsign` or hook could break the
+/// fixture commits. Nothing writes into it, so concurrent runs can share it
+/// and it is never removed (a removal could race a parallel test).
+fn isolated_home() -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join("statusline-cli-empty-home");
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// Point every home and config variable at [`isolated_home`] and drop the
+/// ones that change rendering.
+fn isolate(cmd: &mut Command) -> &mut Command {
+    let home = isolated_home();
+    for key in [
+        "HOME",
+        "USERPROFILE",
+        "XDG_CONFIG_HOME",
+        "CLAUDE_CONFIG_DIR",
+    ] {
+        cmd.env(key, &home);
+    }
+    for key in ["COLUMNS", "STATUSLINE_LAYOUT", "FORCE_COLOR", "GIT_DIR"] {
+        cmd.env_remove(key);
+    }
+    cmd.env("GIT_CONFIG_NOSYSTEM", "1")
+}
+
 /// Run the binary in `cwd` with `stdin`, returning stdout. Colour is disabled
 /// so assertions match plain text rather than SGR sequences.
 fn run(stdin: &str, cwd: &std::path::Path) -> String {
-    let mut child = Command::new(bin())
+    run_env(stdin, cwd, &[])
+}
+
+/// [`run`] with extra environment variables.
+fn run_env(stdin: &str, cwd: &std::path::Path, env: &[(&str, &str)]) -> String {
+    let mut child = isolate(&mut Command::new(bin()))
         .current_dir(cwd)
         .env("NO_COLOR", "1")
         .env("STATUSLINE_GLYPHS", "ascii")
+        .envs(env.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -58,12 +94,15 @@ fn fixture(name: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("statusline-cli-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
+    // A failed fixture step must stop the test here, not surface later as a
+    // confusing render assertion.
     let git = |args: &[&str]| {
-        Command::new("git")
+        let out = isolate(&mut Command::new("git"))
             .args(args)
             .current_dir(&dir)
             .output()
-            .unwrap()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {out:?}");
     };
     git(&["init", "-q"]);
     git(&["config", "user.email", "test@example.com"]);
@@ -139,5 +178,30 @@ fn runs_outside_a_git_repo() {
     std::fs::create_dir_all(&dir).unwrap();
     let out = run("{}", &dir);
     assert!(out.contains("no git"), "expected the no-git marker: {out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Claude Code sets COLUMNS to the terminal width. With every segment on,
+/// the single-line layout is far wider than 60 columns; it must wrap into
+/// rows no wider than COLUMNS - 4, keeping every segment.
+#[test]
+fn wraps_to_the_width_in_columns() {
+    let dir = fixture("narrow");
+    let path = dir.to_str().unwrap().replace('\\', "\\\\");
+    let payload = CLAUDE_CODE_PAYLOAD.replace("PLACEHOLDER", &path);
+    let wide = run_env(&payload, &dir, &[("STATUSLINE_LAYOUT", "single")]);
+    let out = run_env(
+        &payload,
+        &dir,
+        &[("STATUSLINE_LAYOUT", "single"), ("COLUMNS", "60")],
+    );
+    assert_eq!(wide.lines().count(), 1, "{wide}");
+    assert!(out.lines().count() > 1, "{out}");
+    for line in out.lines() {
+        assert!(line.chars().count() <= 56, "too wide: {line:?}");
+    }
+    for seg in ["fixture:", "Opus 5", "$0.42", "5h 24%", "7d 2%"] {
+        assert!(out.contains(seg), "lost {seg}: {out}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
