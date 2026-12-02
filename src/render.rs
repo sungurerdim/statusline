@@ -181,10 +181,13 @@ fn seg_git(d: &StatusData, ctx: &RenderCtx) -> Option<String> {
     let Some(git) = &d.git else {
         return Some(ctx.p("no git", Palette::GRAY, false));
     };
-    let branch = git
-        .branch
-        .as_deref()
-        .unwrap_or(if git.detached { "detached" } else { "?" });
+    // Detached: the short commit, as git's own prompt shows it.
+    let branch = match (&git.branch, git.detached, &git.oid) {
+        (Some(b), _, _) => b.clone(),
+        (None, true, Some(oid)) => format!("({})", oid.get(..7).unwrap_or(oid)),
+        (None, true, None) => "detached".to_string(),
+        (None, false, _) => "?".to_string(),
+    };
     let repo = git
         .repo_name
         .as_deref()
@@ -239,10 +242,19 @@ fn seg_git(d: &StatusData, ctx: &RenderCtx) -> Option<String> {
             false,
         ));
     }
+    if git.upstream_gone {
+        s.push(' ');
+        s.push_str(&ctx.p(ctx.glyphs.gone, Palette::YELLOW, false));
+    }
     // Fully in sync with the remote: clean tree, nothing to push/pull, upstream
-    // set. A positive "all good" marker, mirroring the commit/push-needed cues.
-    let clean = !git.has_tracked_changes() && git.untracked == 0 && git.conflicts == 0;
-    let synced = git.upstream.is_some() && git.ahead == 0 && git.behind == 0;
+    // set and alive. A positive "all good" marker, mirroring the
+    // commit/push-needed cues — so it is shown only when every part of the
+    // claim was measured (untracked files scanned, ahead/behind reported).
+    let clean = !git.has_tracked_changes()
+        && git.untracked_known
+        && git.untracked == 0
+        && git.conflicts == 0;
+    let synced = git.upstream.is_some() && !git.upstream_gone && git.ahead == 0 && git.behind == 0;
     if clean && synced {
         s.push(' ');
         s.push_str(&ctx.p(ctx.glyphs.synced, Palette::GREEN, false));
@@ -587,6 +599,7 @@ mod tests {
                 branch: Some("main".into()),
                 repo_name: Some("r".into()),
                 upstream: Some("origin/main".into()),
+                untracked_known: true,
                 ..Default::default()
             }),
             ..Default::default()
@@ -598,6 +611,59 @@ mod tests {
         d.git.as_mut().unwrap().wt_mod = 1;
         let out = render(&d, &ascii_ctx(Layout::Multi));
         assert!(!out.contains("ok"), "not synced: {out}");
+    }
+
+    /// The synced mark is a claim about the whole tree and the remote. It
+    /// must not appear when the upstream is gone, or when untracked files
+    /// were never scanned (`[git] untracked = "no"`).
+    #[test]
+    fn synced_marker_needs_a_live_upstream_and_a_scanned_tree() {
+        let base = GitInfo {
+            branch: Some("main".into()),
+            repo_name: Some("r".into()),
+            upstream: Some("origin/main".into()),
+            untracked_known: true,
+            ..Default::default()
+        };
+        let show = |g: GitInfo| {
+            let d = StatusData {
+                git: Some(g),
+                ..Default::default()
+            };
+            render(&d, &ascii_ctx(Layout::Single))
+        };
+        assert!(show(base.clone()).contains("r:main ok"));
+
+        let gone = show(GitInfo {
+            upstream_gone: true,
+            ..base.clone()
+        });
+        assert!(!gone.contains("ok"), "{gone}");
+        assert!(
+            gone.contains("gone"),
+            "the lost upstream must be shown: {gone}"
+        );
+
+        let unscanned = show(GitInfo {
+            untracked_known: false,
+            ..base
+        });
+        assert!(!unscanned.contains("ok"), "{unscanned}");
+    }
+
+    #[test]
+    fn detached_head_shows_the_short_commit() {
+        let d = StatusData {
+            git: Some(GitInfo {
+                repo_name: Some("r".into()),
+                detached: true,
+                oid: Some("1666301fcbaa237e".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let out = render(&d, &ascii_ctx(Layout::Single));
+        assert!(out.contains("r:(1666301)"), "{out}");
     }
 
     #[test]

@@ -156,6 +156,7 @@ pub struct Glyphs {
     pub ahead: &'static str,
     pub behind: &'static str,
     pub synced: &'static str,
+    pub gone: &'static str,
     pub model: &'static str,
     pub context: &'static str,
     pub cost: &'static str,
@@ -180,6 +181,7 @@ impl Glyphs {
                 ahead: "^",
                 behind: "v",
                 synced: "ok",
+                gone: "gone",
                 model: "",
                 context: "ctx",
                 cost: "$",
@@ -200,6 +202,7 @@ impl Glyphs {
                 ahead: "\u{25b3}",   // △
                 behind: "\u{25bd}",  // ▽
                 synced: "\u{2713}",  // ✓
+                gone: "\u{2717}",    // ✗ upstream deleted
                 model: "\u{25c9}",   // ◉
                 context: "\u{25d4}", // ◔
                 cost: "$",
@@ -223,6 +226,7 @@ impl Glyphs {
                 ahead: "\u{f062}",    // arrow up
                 behind: "\u{f063}",   // arrow down
                 synced: "\u{f00c}",   // check
+                gone: "\u{f05e}",     // ban
                 model: "\u{f2db}",    // chip
                 context: "\u{f1fe}",  // gauge
                 cost: "\u{f155}",     // dollar
@@ -250,12 +254,13 @@ impl Glyphs {
     /// Without that, a new glyph would silently fall outside the invariant and
     /// the width bug it guards against would come back unnoticed.
     #[cfg(test)]
-    fn all(&self) -> [(&'static str, &'static str); 18] {
+    fn all(&self) -> [(&'static str, &'static str); 19] {
         let Glyphs {
             branch,
             ahead,
             behind,
             synced,
+            gone,
             model,
             context,
             cost,
@@ -276,6 +281,7 @@ impl Glyphs {
             ("ahead", ahead),
             ("behind", behind),
             ("synced", synced),
+            ("gone", gone),
             ("model", model),
             ("context", context),
             ("cost", cost),

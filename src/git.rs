@@ -169,6 +169,7 @@ pub fn collect(cwd: Option<&str>, opts: GitOptions, repo_name: Option<&str>) -> 
     let text = String::from_utf8_lossy(&out.stdout);
     let mut info = parse_porcelain_v2(&text)?;
     info.repo_name = repo_name.map(str::to_string);
+    info.untracked_known = opts.untracked != UntrackedMode::No;
 
     // Uncommitted line diff — only when the segment is rendered *and* tracked
     // changes exist, so a clean tree (or a config without the `lines` segment)
@@ -241,9 +242,14 @@ fn describe_tag(cwd: Option<&str>) -> Option<String> {
 fn parse_porcelain_v2(text: &str) -> Option<GitInfo> {
     let mut info = GitInfo::default();
     let mut saw_branch = false;
+    let mut saw_ab = false;
 
     for line in text.lines() {
-        if let Some(rest) = line.strip_prefix("# branch.head ") {
+        if let Some(rest) = line.strip_prefix("# branch.oid ") {
+            if rest != "(initial)" {
+                info.oid = Some(rest.to_string());
+            }
+        } else if let Some(rest) = line.strip_prefix("# branch.head ") {
             saw_branch = true;
             if rest == "(detached)" {
                 info.detached = true;
@@ -253,6 +259,7 @@ fn parse_porcelain_v2(text: &str) -> Option<GitInfo> {
         } else if let Some(rest) = line.strip_prefix("# branch.upstream ") {
             info.upstream = Some(rest.to_string());
         } else if let Some(rest) = line.strip_prefix("# branch.ab ") {
+            saw_ab = true;
             // "+A -B"
             for tok in rest.split_whitespace() {
                 if let Some(n) = tok.strip_prefix('+') {
@@ -275,6 +282,9 @@ fn parse_porcelain_v2(text: &str) -> Option<GitInfo> {
         }
     }
 
+    // git prints `branch.upstream` but no `branch.ab` once the upstream ref
+    // is gone (deleted on the remote and pruned).
+    info.upstream_gone = info.upstream.is_some() && !saw_ab;
     if saw_branch { Some(info) } else { None }
 }
 
@@ -284,17 +294,18 @@ fn tally_xy(xy: &str, info: &mut GitInfo) {
     let x = chars.next().unwrap_or('.');
     let y = chars.next().unwrap_or('.');
 
+    let bump = |n: &mut u32| *n = n.saturating_add(1);
     match x {
-        'M' => info.staged_mod += 1,
-        'A' => info.staged_add += 1,
-        'D' => info.staged_del += 1,
-        'R' => info.staged_ren += 1,
-        'C' => info.staged_add += 1,
+        'M' | 'T' => bump(&mut info.staged_mod),
+        'A' | 'C' => bump(&mut info.staged_add),
+        'D' => bump(&mut info.staged_del),
+        'R' => bump(&mut info.staged_ren),
         _ => {}
     }
     match y {
-        'M' => info.wt_mod += 1,
-        'D' => info.wt_del += 1,
+        'M' | 'T' => bump(&mut info.wt_mod),
+        'A' => bump(&mut info.wt_add), // intent-to-add (`git add -N`)
+        'D' => bump(&mut info.wt_del),
         _ => {}
     }
 }
@@ -350,6 +361,46 @@ u UU N... 1 2 3 100644 100644 100644 100644 ggg hhh iii conflict.rs
         let g = parse_porcelain_v2(out).unwrap();
         assert!(g.detached);
         assert!(g.branch.is_none());
+    }
+
+    /// Measured with git 2.56: once the upstream branch is deleted and
+    /// pruned, `# branch.upstream` stays but `# branch.ab` disappears. The
+    /// zero ahead/behind defaults then read as "in sync".
+    #[test]
+    fn upstream_without_ab_line_is_gone() {
+        let out = "# branch.oid 1666301fcbaa\n# branch.head main\n# branch.upstream origin/feat\n";
+        let g = parse_porcelain_v2(out).unwrap();
+        assert!(g.upstream_gone);
+        let live = parse_porcelain_v2(
+            "# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0\n",
+        )
+        .unwrap();
+        assert!(!live.upstream_gone);
+    }
+
+    /// A rename, a type change (file to symlink) and an intent-to-add file
+    /// are tracked changes; each was dropped, so the tree read as clean.
+    #[test]
+    fn renames_type_changes_and_intent_to_add_count() {
+        for line in [
+            "2 R. N... 100644 100644 100644 e f R100 new.rs\told.rs",
+            "1 T. N... 100644 120000 120000 a b link",
+            "1 .T N... 100644 100644 120000 a a link",
+            "1 .A N... 000000 000000 100644 0 0 ita.rs",
+        ] {
+            let g = parse_porcelain_v2(&format!("# branch.head main\n{line}\n")).unwrap();
+            assert!(g.has_tracked_changes(), "{line}");
+            assert_eq!(g.total_mod() + g.total_add(), 1, "{line}");
+        }
+    }
+
+    #[test]
+    fn detached_head_keeps_the_commit() {
+        let out = "# branch.oid 1666301fcbaa237e\n# branch.head (detached)\n";
+        let g = parse_porcelain_v2(out).unwrap();
+        assert_eq!(g.oid.as_deref(), Some("1666301fcbaa237e"));
+        let unborn = parse_porcelain_v2("# branch.oid (initial)\n# branch.head main\n").unwrap();
+        assert_eq!(unborn.oid, None);
     }
 
     #[test]

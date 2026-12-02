@@ -9,18 +9,27 @@
 pub struct GitInfo {
     pub repo_name: Option<String>,
     pub branch: Option<String>,
+    /// Commit HEAD points at; `None` before the first commit.
+    pub oid: Option<String>,
     pub upstream: Option<String>,
+    /// An upstream is configured but no longer exists (git then reports no
+    /// ahead/behind, which must not read as "in sync").
+    pub upstream_gone: bool,
     pub ahead: u32,
     pub behind: u32,
-    /// staged counts
+    /// staged counts (a type change counts as a modification)
     pub staged_mod: u32,
     pub staged_add: u32,
     pub staged_del: u32,
     pub staged_ren: u32,
-    /// working-tree (unstaged) counts
+    /// working-tree (unstaged) counts; `wt_add` = intent-to-add files
     pub wt_mod: u32,
+    pub wt_add: u32,
     pub wt_del: u32,
     pub untracked: u32,
+    /// Whether untracked files were scanned; with `untracked = "no"` a zero
+    /// count is unknown, not clean.
+    pub untracked_known: bool,
     pub conflicts: u32,
     pub stashes: u32,
     pub detached: bool,
@@ -31,28 +40,27 @@ pub struct GitInfo {
 }
 
 impl GitInfo {
-    /// Total modified across staged + unstaged.
+    /// Total modified across staged + unstaged; a rename is a modification of
+    /// the path. Saturating, like every count fed from git output.
     pub fn total_mod(&self) -> u32 {
-        self.staged_mod + self.wt_mod
+        self.staged_mod
+            .saturating_add(self.staged_ren)
+            .saturating_add(self.wt_mod)
     }
     pub fn total_add(&self) -> u32 {
-        self.staged_add + self.untracked
+        self.staged_add
+            .saturating_add(self.wt_add)
+            .saturating_add(self.untracked)
     }
     pub fn total_del(&self) -> u32 {
-        self.staged_del + self.wt_del
+        self.staged_del.saturating_add(self.wt_del)
     }
 
     /// True when there are tracked (staged or unstaged) changes — the only case
     /// where a `git diff` line count is meaningful. Untracked-only stays false
     /// so we skip the extra diff spawn on an otherwise-clean tree.
     pub fn has_tracked_changes(&self) -> bool {
-        self.staged_mod
-            + self.staged_add
-            + self.staged_del
-            + self.staged_ren
-            + self.wt_mod
-            + self.wt_del
-            > 0
+        self.total_mod() > 0 || self.total_del() > 0 || self.staged_add > 0 || self.wt_add > 0
     }
 }
 
