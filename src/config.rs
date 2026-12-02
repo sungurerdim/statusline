@@ -300,7 +300,10 @@ mod tests {
         let p = |s: &str| Some(PathBuf::from(s));
         assert_eq!(home_from(Some("/h".into()), Some("C:/u".into())), p("/h"));
         assert_eq!(home_from(None, Some("C:/u".into())), p("C:/u"));
-        assert_eq!(home_from(Some(String::new()), Some("C:/u".into())), p("C:/u"));
+        assert_eq!(
+            home_from(Some(String::new()), Some("C:/u".into())),
+            p("C:/u")
+        );
         assert_eq!(home_from(None, None), None);
     }
 
