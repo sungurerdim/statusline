@@ -121,6 +121,8 @@ pub fn extract(v: &Value) -> StatusData {
     .or_else(|| v.get("model").and_then(Value::as_str).map(str::to_string))
     .map(|s| short_model(&s));
 
+    // Claude Code sends 0 here until the first API response: a zero count is
+    // "not measured yet", so it stays absent like the null percentage beside it.
     let context_tokens = context_tokens_from_usage(v).or_else(|| {
         u64_at(
             v,
@@ -130,6 +132,7 @@ pub fn extract(v: &Value) -> StatusData {
                 &["context", "used"],
             ],
         )
+        .filter(|&t| t > 0)
     });
     let context_size = u64_at(
         v,
@@ -249,6 +252,19 @@ mod tests {
         assert_eq!(d.project_name.as_deref(), Some("api"));
         assert_eq!(basename("C:\\"), Some("C:".to_string()));
         assert_eq!(basename("/"), None);
+    }
+
+    /// Before the first API response Claude Code sends `used_percentage: null`,
+    /// `current_usage: null` and `total_input_tokens: 0`. "Not measured yet"
+    /// must stay absent, not become a measured 0 tokens / 0%.
+    #[test]
+    fn context_is_absent_before_the_first_response() {
+        let d = parse(
+            r#"{"context_window":{"total_input_tokens":0,"context_window_size":200000,
+               "used_percentage":null,"current_usage":null}}"#,
+        );
+        assert_eq!(d.context_tokens, None);
+        assert_eq!(d.context_used_pct, None);
     }
 
     #[test]
