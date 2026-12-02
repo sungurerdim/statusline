@@ -161,15 +161,20 @@ impl Config {
 
     /// Resolve layout: env `STATUSLINE_LAYOUT` overrides file overrides default.
     pub fn layout(&self) -> Layout {
-        if let Ok(v) = env::var("STATUSLINE_LAYOUT") {
-            return match v.as_str() {
-                "single" => Layout::Single,
-                _ => Layout::Multi,
-            };
-        }
-        match self.layout {
+        self.layout_with(env_value("STATUSLINE_LAYOUT").as_deref())
+    }
+
+    fn layout_with(&self, env: Option<&str>) -> Layout {
+        let from_env = env.and_then(|v| {
+            choice(
+                v,
+                &[("multi", LayoutOpt::Multi), ("single", LayoutOpt::Single)],
+            )
+            .or_else(|| warn_ignored("STATUSLINE_LAYOUT", v, "multi, single"))
+        });
+        match from_env.or(self.layout) {
             Some(LayoutOpt::Single) => Layout::Single,
-            _ => Layout::Multi,
+            Some(LayoutOpt::Multi) | None => Layout::Multi,
         }
     }
 
@@ -180,9 +185,26 @@ impl Config {
         width_from(env::var("COLUMNS").ok().as_deref())
     }
 
-    /// Resolve glyph mode: file `auto`/absent → env/locale detection.
+    /// Resolve glyph mode: env `STATUSLINE_GLYPHS` overrides file overrides
+    /// locale/terminal detection — the same order as the layout.
     pub fn glyph_mode(&self) -> GlyphMode {
-        match self.glyphs {
+        self.glyph_mode_with(env_value("STATUSLINE_GLYPHS").as_deref())
+    }
+
+    fn glyph_mode_with(&self, env: Option<&str>) -> GlyphMode {
+        let from_env = env.and_then(|v| {
+            choice(
+                v,
+                &[
+                    ("auto", GlyphOpt::Auto),
+                    ("ascii", GlyphOpt::Ascii),
+                    ("unicode", GlyphOpt::Unicode),
+                    ("nerd", GlyphOpt::Nerd),
+                ],
+            )
+            .or_else(|| warn_ignored("STATUSLINE_GLYPHS", v, "auto, ascii, unicode, nerd"))
+        });
+        match from_env.or(self.glyphs) {
             Some(GlyphOpt::Ascii) => GlyphMode::Ascii,
             Some(GlyphOpt::Unicode) => GlyphMode::Unicode,
             Some(GlyphOpt::Nerd) => GlyphMode::Nerd,
@@ -199,8 +221,9 @@ impl Config {
         }
     }
 
-    /// Resolve color mode: file explicit value wins, else env detection. `off`
-    /// is always honored via detection too (NO_COLOR), so detection stays last.
+    /// Resolve color mode: an explicit file value wins, else env detection
+    /// (`NO_COLOR`, `FORCE_COLOR`, `COLORTERM`, `TERM`). This order is the
+    /// no-color.org rule: a user's own config file overrides `NO_COLOR`.
     pub fn color_mode(&self) -> ColorMode {
         match self.color {
             Some(ColorOpt::Off) => ColorMode::None,
@@ -228,6 +251,28 @@ fn candidate_paths() -> Vec<PathBuf> {
         paths.push(home.join(".config").join("statusline").join("config.toml"));
     }
     paths
+}
+
+/// A set, non-empty environment variable.
+fn env_value(key: &str) -> Option<String> {
+    env::var(key).ok().filter(|v| !v.trim().is_empty())
+}
+
+/// Case-insensitive match of an env value against its allowed words.
+fn choice<T: Copy>(value: &str, options: &[(&str, T)]) -> Option<T> {
+    let value = value.trim();
+    options
+        .iter()
+        .find(|(word, _)| word.eq_ignore_ascii_case(value))
+        .map(|&(_, opt)| opt)
+}
+
+/// A misspelled env value is reported like a misspelled config value (on
+/// stderr, which the harness does not display) and then ignored, so the file
+/// or the default still applies.
+fn warn_ignored<T>(key: &str, value: &str, expected: &str) -> Option<T> {
+    eprintln!("statusline: ignoring {key}={value:?} (expected one of: {expected})");
+    None
 }
 
 /// Claude Code's documentation asks for a bar at least four columns narrower
@@ -309,6 +354,31 @@ mod tests {
             let r: Result<Config, _> = toml::from_str(bad);
             assert!(r.is_err(), "expected {bad:?} to be rejected");
         }
+    }
+
+    /// STATUSLINE_GLYPHS lost to any explicit `glyphs` in the file, although
+    /// the README says the env var overrides it (as STATUSLINE_LAYOUT did).
+    #[test]
+    fn env_overrides_the_file_for_glyphs_and_layout() {
+        let c: Config = toml::from_str("glyphs = \"nerd\"\nlayout = \"single\"").unwrap();
+        assert_eq!(c.glyph_mode_with(Some("ascii")), GlyphMode::Ascii);
+        assert_eq!(c.glyph_mode_with(None), GlyphMode::Nerd);
+        // Without a file value the env var still beats detection.
+        let d = Config::default();
+        assert_eq!(d.glyph_mode_with(Some("NERD")), GlyphMode::Nerd);
+        assert_eq!(d.glyph_mode_with(Some("ascii")), GlyphMode::Ascii);
+        assert_eq!(c.layout_with(Some("Multi")), Layout::Multi);
+        assert_eq!(c.layout_with(None), Layout::Single);
+    }
+
+    /// A typo in an env value used to force the default (`STATUSLINE_LAYOUT=
+    /// singel` meant multi, overriding the file); now it is reported and
+    /// ignored, so the file's value stands.
+    #[test]
+    fn an_invalid_env_value_falls_back_to_the_file() {
+        let c: Config = toml::from_str("glyphs = \"nerd\"\nlayout = \"single\"").unwrap();
+        assert_eq!(c.layout_with(Some("singel")), Layout::Single);
+        assert_eq!(c.glyph_mode_with(Some("nerdfont")), GlyphMode::Nerd);
     }
 
     #[test]

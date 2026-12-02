@@ -373,17 +373,9 @@ const WIDE: &[(u32, u32)] = &[
     (0x1F93C, 0x1F945), (0x1F947, 0x1F9FF), (0x1FA70, 0x1FAF8), (0x20000, 0x323AF),
 ];
 
-/// Detect the glyph mode from locale/terminal + `STATUSLINE_GLYPHS` env.
-/// Config overrides this at a higher layer.
+/// Detect the glyph mode from locale/terminal. `STATUSLINE_GLYPHS` and the
+/// config file override this at a higher layer (`Config::glyph_mode`).
 pub fn detect_glyph_mode() -> GlyphMode {
-    if let Ok(v) = env::var("STATUSLINE_GLYPHS") {
-        match v.to_ascii_lowercase().as_str() {
-            "nerd" => return GlyphMode::Nerd,
-            "ascii" => return GlyphMode::Ascii,
-            "unicode" => return GlyphMode::Unicode,
-            _ => {}
-        }
-    }
     if env::var("TERM").map(|t| t == "dumb").unwrap_or(false) || !locale_is_utf8() {
         return GlyphMode::Ascii;
     }
@@ -487,7 +479,7 @@ mod tests {
         assert!(g.branch.is_ascii());
     }
 
-    // ---- env-driven detection (NO_COLOR / FORCE_COLOR / STATUSLINE_GLYPHS) ---
+    // ---- env-driven detection (NO_COLOR / FORCE_COLOR / TERM / locale) ------
     //
     // Process env is global, so these tests serialize on ENV_LOCK and save/
     // restore every var they touch — without that, concurrent test threads
@@ -501,7 +493,6 @@ mod tests {
         "NO_COLOR",
         "TERM",
         "COLORTERM",
-        "STATUSLINE_GLYPHS",
         "LC_ALL",
         "LC_CTYPE",
         "LANG",
@@ -568,19 +559,6 @@ mod tests {
     fn term_256_selects_ansi256() {
         with_env(&[("TERM", "xterm-256color")], || {
             assert_eq!(detect_color_mode(), ColorMode::Ansi256);
-        });
-    }
-
-    #[test]
-    fn statusline_glyphs_overrides_detection() {
-        with_env(
-            &[("STATUSLINE_GLYPHS", "ascii"), ("LANG", "en_US.UTF-8")],
-            || {
-                assert_eq!(detect_glyph_mode(), GlyphMode::Ascii);
-            },
-        );
-        with_env(&[("STATUSLINE_GLYPHS", "nerd")], || {
-            assert_eq!(detect_glyph_mode(), GlyphMode::Nerd);
         });
     }
 
